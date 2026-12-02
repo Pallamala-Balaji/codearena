@@ -1,0 +1,330 @@
+{% extends "base.html" %}
+{% block title %}{{ problem.title }} — Live Battle{% endblock %}
+{% block extra_head %}
+<script src="https://cdnjs.cloudflare.com/ajax/libs/monaco-editor/0.45.0/min/vs/loader.min.js"></script>
+{% endblock %}
+
+{% block content %}
+<div class="h-[calc(100vh-57px)] flex flex-col">
+  <!-- Top Battle HUD -->
+  <div class="bg-slate-900 border-b border-slate-800 px-6 py-2.5 flex flex-wrap items-center justify-between gap-4">
+    <div class="flex items-center gap-4">
+      <span class="px-2.5 py-0.5 rounded text-xs font-bold bg-indigo-500/20 text-indigo-300">{{ battle.mode }}</span>
+      <div>
+        <span class="text-xs text-slate-400">You ({{ user.username }})</span>
+        <div class="text-sm font-bold text-emerald-400">
+          <span id="my-passed">{{ me.best_passed_cases }}</span>/{{ total_cases }} Passed
+        </div>
+      </div>
+    </div>
+
+    <!-- Millisecond Countdown Timer -->
+    <div class="px-5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-center">
+      <div class="text-[10px] uppercase tracking-wider text-slate-400">Time Remaining</div>
+      <div id="battle-timer" class="mono text-xl font-extrabold text-amber-400">--:--.---</div>
+    </div>
+
+    <!-- Opponent Live Progress -->
+    <div class="flex items-center gap-4">
+      <div class="text-right">
+        <span class="text-xs text-slate-400">Opponent: <strong class="text-white">{{ opponent.user.username }}</strong>
+          ({{ opponent.user.rank_tier }})</span>
+        <div class="text-sm font-bold text-rose-400">
+          <span id="opp-passed">{{ opponent.best_passed_cases }}</span>/{{ total_cases }} Passed
+        </div>
+      </div>
+      {% if battle.mode == "Blitz" %}
+      <button onclick="sendPowerup('FOG_OF_WAR')"
+        class="px-3 py-1.5 rounded bg-purple-600 hover:bg-purple-500 text-xs font-semibold text-white">
+        🌫️ Fog (30🪙)
+      </button>
+      {% endif %}
+    </div>
+  </div>
+
+  <!-- Split Pane: Problem Left / Editor Right -->
+  <div class="flex-1 grid grid-cols-1 lg:grid-cols-2 overflow-hidden">
+    <!-- Left Problem Statement -->
+    <div class="p-6 overflow-y-auto border-r border-slate-800 space-y-5">
+      <div class="flex items-center gap-3">
+     <h1 class="text-2xl font-bold text-white">{{ problem.title }}</h1>
+     <span class="px-2.5 py-0.5 rounded text-xs font-semibold bg-emerald-500/20 text-emerald-300">{{ problem.difficulty }}</span>
+   </div>
+      <p class="text-slate-300 whitespace-pre-line leading-relaxed">{{ problem.statement }}</p>
+
+      {% if problem.constraints %}
+      <div>
+        <h3 class="text-sm font-bold text-slate-200 mb-1">Constraints</h3>
+        <pre
+          class="mono text-xs bg-slate-900 p-3 rounded border border-slate-800 text-slate-300">{{ problem.constraints }}</pre>
+      </div>
+      {% endif %}
+
+      <div class="space-y-3">
+        <h3 class="text-sm font-bold text-slate-200">Sample Test Cases</h3>
+        {% for tc in sample_cases %}
+        <div class="bg-slate-900 border border-slate-800 rounded-lg p-3 mono text-xs space-y-1">
+          <div><span class="text-slate-400">Input:</span> {{ tc.input_data }}</div>
+          <div><span class="text-slate-400">Expected:</span> {{ tc.expected_output }}</div>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+
+    <!-- Right Code Editor + Console -->
+    <div class="flex flex-col h-full relative" id="editor-wrapper">
+      <div id="fog-overlay"
+        class="hidden absolute inset-0 z-20 backdrop-blur-md bg-slate-950/60 flex items-center justify-center pointer-events-none">
+        <span class="px-4 py-2 rounded-lg bg-purple-900/90 text-purple-200 font-bold">🌫️ Opponent cast Fog of War
+          (8s)!</span>
+      </div>
+
+      <div id="monaco-container" class="flex-1 min-h-[300px]"></div>
+
+      <!-- Verdict Console -->
+      <div class="bg-slate-950 border-t border-slate-800 p-4">
+        <div class="flex items-center justify-between mb-2">
+          <span class="text-xs font-semibold text-slate-400">Execution Output</span>
+          <div class="flex gap-3">
+            <button onclick="submitCode(true)" id="btn-run"
+              class="px-4 py-1.5 rounded bg-slate-800 hover:bg-slate-700 text-sm font-semibold text-white">
+              ▶ Run Sample
+            </button>
+            <button onclick="submitCode(false)" id="btn-submit"
+              class="px-5 py-1.5 rounded bg-emerald-600 hover:bg-emerald-500 text-sm font-bold text-white">
+              ⚡ Submit Solution
+            </button>
+            <button id="ai-coach-btn" onclick="askAiCoach()"
+              class="px-4 py-1.5 rounded bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-sm">
+              ✨ Analyze Complexity (AI Coach)
+            </button>
+          </div>
+        </div>
+        <div id="ai-coach-result"
+          class="hidden mb-3 p-3 rounded-lg bg-slate-900 border border-indigo-500/40 text-sm text-left"></div>
+        <pre id="console-output"
+          class="mono text-xs text-slate-300 bg-slate-900 p-3 rounded border border-slate-800 h-24 overflow-y-auto">Ready.</pre>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Post-Match Results Modal -->
+<div id="result-modal"
+  class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+  <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-lg w-full p-7 shadow-2xl">
+    <h2 id="result-title" class="text-2xl font-extrabold text-white mb-1">Match Completed</h2>
+    <p id="result-subtitle" class="text-sm text-slate-400 mb-5"></p>
+    <div id="result-players" class="space-y-3 mb-6"></div>
+    <div class="flex gap-3">
+      <a href="{% url 'lobby' %}"
+        class="flex-1 text-center py-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-semibold">
+        Back to Lobby
+      </a>
+      <a href="{% url 'match_history' %}"
+        class="flex-1 text-center py-2.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold">
+        Match History
+      </a>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+{{ problem.starter_code|json_script:"starter-code-data" }}
+<script>
+  const BATTLE_ID = "{{ battle.id }}";
+  const MY_USERNAME = "{{ user.username }}";
+  const STARTER_CODE = JSON.parse(document.getElementById("starter-code-data").textContent);
+  const CSRF_TOKEN = "{{ csrf_token }}";
+  let editor = null;
+  let endTsMs = null;
+  let clockOffsetMs = 0;
+  let timeoutSent = false;
+  let matchEnded = false;
+
+  // Initialize Monaco Editor
+  require.config({ paths: { vs: "https://cdnjs.cloudflare.com/ajax/libs/monaco-editor/0.45.0/min/vs" } });
+  require(["vs/editor/editor.main"], function () {
+    editor = monaco.editor.create(document.getElementById("monaco-container"), {
+      value: STARTER_CODE["python"] || "def solve():\n    pass",
+      language: "python",
+      theme: "vs-dark",
+      fontSize: 14,
+      automaticLayout: true,
+      minimap: { enabled: false }
+    });
+  });
+
+  // WebSocket Sync
+  const wsScheme = window.location.protocol === "https:" ? "wss" : "ws";
+  const battleSocket = new WebSocket(`${wsScheme}://${window.location.host}/ws/battle/${BATTLE_ID}/`);
+
+  battleSocket.onmessage = (event) => {
+    const data = JSON.parse(event.data);
+    if (data.type === "sync_state") {
+      clockOffsetMs = data.server_now_ms - Date.now();
+      endTsMs = data.end_ts_ms;
+      requestAnimationFrame(updateTimer);
+    } else if (data.type === "progress_update") {
+      if (data.username === MY_USERNAME) {
+        document.getElementById("my-passed").textContent = data.passed_cases;
+      } else {
+        document.getElementById("opp-passed").textContent = data.passed_cases;
+      }
+    } else if (data.type === "powerup_triggered") {
+      if (data.powerup === "FOG_OF_WAR" && data.sender !== MY_USERNAME) {
+        const fog = document.getElementById("fog-overlay");
+        fog.classList.remove("hidden");
+        setTimeout(() => fog.classList.add("hidden"), 8000);
+      }
+    } else if (data.type === "battle_settled") {
+      showResultModal(data.result);
+    }
+  };
+
+  function updateTimer() {
+    if (matchEnded || !endTsMs) return;
+    const nowSynced = Date.now() + clockOffsetMs;
+    const remaining = Math.max(0, endTsMs - nowSynced);
+    const totalSec = Math.floor(remaining / 1000);
+    const mins = String(Math.floor(totalSec / 60)).padStart(2, "0");
+    const secs = String(totalSec % 60).padStart(2, "0");
+    const ms = String(remaining % 1000).padStart(3, "0");
+    document.getElementById("battle-timer").textContent = `${mins}:${secs}.${ms}`;
+
+    if (remaining === 0 && !timeoutSent) {
+      timeoutSent = true;
+      battleSocket.send(JSON.stringify({ action: "timeout" }));
+    } else if (remaining > 0) {
+      requestAnimationFrame(updateTimer);
+    }
+  }
+
+  function sendPowerup(type) {
+    battleSocket.send(JSON.stringify({ action: "powerup", powerup: type }));
+  }
+
+  async function submitCode(isSampleRun) {
+    if (!editor || matchEnded) return;
+    const out = document.getElementById("console-output");
+    out.textContent = isSampleRun ? "Running sample tests..." : "Judging all test cases...";
+
+    const resp = await fetch(`/api/battle/${BATTLE_ID}/submit/`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-CSRFToken": CSRF_TOKEN },
+      body: JSON.stringify({
+        language: "python",
+        source_code: editor.getValue(),
+        is_sample_run: isSampleRun
+      })
+    });
+    const data = await resp.json();
+    if (data.error) {
+      out.textContent = `Error: ${data.error}`;
+      return;
+    }
+    out.textContent = `[${data.verdict}] ${data.passed_cases}/${data.total_cases} cases passed (${data.execution_time_ms} ms)\n${data.details}`;
+    if (data.settlement) {
+      showResultModal(data.settlement);
+    }
+  }
+
+  function showResultModal(result) {
+    if (matchEnded) return;
+    matchEnded = true;
+    document.getElementById("battle-timer").textContent = "00:00.000";
+
+    const title = document.getElementById("result-title");
+    const sub = document.getElementById("result-subtitle");
+
+    if (result.is_afk_draw) {
+      title.textContent = "⚠️ Double AFK Draw";
+      sub.textContent = "Neither player passed a test case. -10 Elo & -10 Coins applied to both players.";
+    } else if (result.winner_username === MY_USERNAME) {
+      title.textContent = "🏆 Victory!";
+      sub.textContent = "You solved the problem first!";
+    } else {
+      title.textContent = "💀 Defeat";
+      sub.textContent = `${result.winner_username} won the battle.`;
+    }
+
+    const container = document.getElementById("result-players");
+    container.innerHTML = result.players.map(p => {
+      const sign = p.rating_delta >= 0 ? "+" : "";
+      const tierMsg = p.old_tier !== p.new_tier ? ` · ${p.old_tier} → ${p.new_tier}!` : ` · ${p.new_tier}`;
+      return `
+        <div class="bg-slate-800/80 border border-slate-700 rounded-xl p-4 flex items-center justify-between">
+          <div>
+            <div class="font-bold text-white">${p.username}</div>
+            <div class="text-xs text-slate-400">Solve Time: <span class="mono text-indigo-300 font-semibold">${p.solve_time_formatted}</span> · Passed: ${p.passed_cases}</div>
+          </div>
+          <div class="text-right">
+            <div class="font-bold ${p.rating_delta >= 0 ? 'text-emerald-400' : 'text-rose-400'}">
+              ${sign}${p.rating_delta} Elo (${p.rating_after})
+            </div>
+            <div class="text-xs text-slate-400">${p.coins_delta >= 0 ? '+' : ''}${p.coins_delta} Coins${tierMsg}</div>
+          </div>
+        </div>
+      `;
+    }).join("");
+
+    document.getElementById("result-modal").classList.remove("hidden");
+  }
+
+  async function askAiCoach() {
+    const btn = document.getElementById("ai-coach-btn");
+    const box = document.getElementById("ai-coach-result");
+    const langSelect = document.getElementById("language-select");
+    const language = langSelect ? langSelect.value : "python";
+    const code = typeof editor !== "undefined" && editor ? editor.getValue().trim() : "";
+    const starter = (STARTER_CODE[language] || "").trim();
+
+if (!code || code === starter) {
+  box.classList.remove("hidden");
+  box.innerHTML = `<span class="text-amber-300">Write your solution first before running the AI Complexity Coach.</span>`;
+  return;
+}
+    btn.disabled = true;
+    btn.textContent = "Analyzing Big-O...";
+    box.classList.remove("hidden");
+    box.innerHTML = `<span class="text-slate-400">Running Gemini complexity analysis...</span>`;
+
+    try {
+      const resp = await fetch(`/api/battle/${BATTLE_ID}/ai-coach/`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-CSRFToken": CSRF_TOKEN,
+        },
+        body: JSON.stringify({ code, language }),
+      });
+      const data = await resp.json();
+
+      if (!resp.ok || data.error) {
+        box.innerHTML = `<span class="text-rose-400">${data.error || "Analysis failed."}</span>`;
+      } else {
+        const badge = data.is_optimal
+          ? `<span class="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 text-xs font-semibold">Optimal</span>`
+          : `<span class="px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 text-xs font-semibold">Can Optimize</span>`;
+
+        box.innerHTML = `
+          <div class="flex items-center justify-between mb-2">
+            <div class="font-mono text-indigo-300">
+              Time: <strong>${data.time_complexity}</strong> &nbsp;|&nbsp; Space: <strong>${data.space_complexity}</strong>
+            </div>
+            ${badge}
+          </div>
+          <p class="text-slate-200 mb-1">${data.summary}</p>
+          <p class="text-slate-400 text-xs"><strong>Coach Tip:</strong> ${data.optimization_tip}</p>
+        `;
+      }
+    } catch (err) {
+      box.innerHTML = `<span class="text-rose-400">Network error contacting AI Coach.</span>`;
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "✨ Analyze Complexity (AI Coach)";
+    }
+  }
+</script>
+{% endblock %}

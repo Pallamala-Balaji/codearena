@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}Leaderboard — CodeArena{% endblock %}
+{% block content %}
+<div class="max-w-4xl mx-auto px-6 py-10">
+  <h1 class="text-2xl font-bold text-white mb-6">Global Rankings (Top 100)</h1>
+  <div class="bg-slate-900 border border-slate-800 rounded-xl overflow-hidden">
+    <table class="w-full text-left text-sm">
+      <thead class="bg-slate-950 text-slate-400 text-xs uppercase">
+        <tr>
+          <th class="px-4 py-3">Rank</th>
+          <th class="px-4 py-3">Player</th>
+          <th class="px-4 py-3">Tier</th>
+          <th class="px-4 py-3">Elo Rating</th>
+          <th class="px-4 py-3">W / L</th>
+          <th class="px-4 py-3">Win Rate</th>
+        </tr>
+      </thead>
+      <tbody class="divide-y divide-slate-800">
+        {% for player in top_players %}
+        <tr class="{% if player.id == user.id %}bg-indigo-500/10{% endif %}">
+          <td class="px-4 py-3 font-bold text-slate-300">#{{ forloop.counter }}</td>
+          <td class="px-4 py-3 font-semibold text-white">{{ player.username }}</td>
+          <td class="px-4 py-3"><span class="px-2 py-0.5 rounded text-xs bg-indigo-500/20 text-indigo-300">{{ player.rank_tier }}</span></td>
+          <td class="px-4 py-3 font-bold text-amber-400">{{ player.rating }}</td>
+          <td class="px-4 py-3 text-slate-300">{{ player.wins }}W – {{ player.losses }}L</td>
+          <td class="px-4 py-3 text-slate-300">{{ player.win_rate }}%</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

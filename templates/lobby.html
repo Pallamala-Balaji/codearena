@@ -1,0 +1,102 @@
+{% extends "base.html" %}
+{% block title %}Lobby — CodeArena{% endblock %}
+{% block content %}
+<div class="max-w-5xl mx-auto px-6 py-10">
+  <!-- Player Stat Header -->
+  <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-10">
+    <div class="bg-slate-900 border border-slate-800 rounded-xl p-4">
+      <p class="text-xs text-slate-400">Rank & Rating</p>
+      <p class="text-xl font-bold text-indigo-400 mt-1">{{ user.rank_tier }} ({{ user.rating }})</p>
+    </div>
+    <div class="bg-slate-900 border border-slate-800 rounded-xl p-4">
+      <p class="text-xs text-slate-400">Win / Loss Record</p>
+      <p class="text-xl font-bold text-white mt-1">{{ user.wins }}W – {{ user.losses }}L <span class="text-xs text-slate-400">({{ user.win_rate }}%)</span></p>
+    </div>
+    <div class="bg-slate-900 border border-slate-800 rounded-xl p-4">
+      <p class="text-xs text-slate-400">Current Streak</p>
+      <p class="text-xl font-bold text-emerald-400 mt-1">🔥 {{ user.win_streak }}</p>
+    </div>
+    <div class="bg-slate-900 border border-slate-800 rounded-xl p-4">
+      <p class="text-xs text-slate-400">Arena Coins</p>
+      <p class="text-xl font-bold text-amber-400 mt-1">🪙 {{ user.arena_coins }}</p>
+    </div>
+  </div>
+
+  <!-- Mode Cards -->
+  <h2 class="text-lg font-bold text-white mb-4">Select 1v1 Battle Mode</h2>
+  <div class="grid md:grid-cols-2 gap-6 mb-8">
+    <div class="bg-slate-900 border border-slate-800 hover:border-indigo-500/60 rounded-xl p-6 transition">
+      <div class="flex justify-between items-center mb-2">
+        <h3 class="text-xl font-bold text-white">Standard Duel</h3>
+        <span class="px-2.5 py-0.5 text-xs rounded bg-indigo-500/20 text-indigo-300 font-semibold">20:00.000</span>
+      </div>
+      <p class="text-sm text-slate-400 mb-6">Pure algorithmic 1v1 race. First to 100% Accepted wins. Passing 0 cases before timeout triggers an AFK Elo & Coin penalty.</p>
+      <button onclick="startQueue('Standard')" class="w-full py-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-semibold">
+        Find Standard Match
+      </button>
+    </div>
+
+    <div class="bg-slate-900 border border-slate-800 hover:border-amber-500/60 rounded-xl p-6 transition">
+      <div class="flex justify-between items-center mb-2">
+        <h3 class="text-xl font-bold text-white">Blitz Arena</h3>
+        <span class="px-2.5 py-0.5 text-xs rounded bg-amber-500/20 text-amber-300 font-semibold">05:00.000 + Power-Ups</span>
+      </div>
+      <p class="text-sm text-slate-400 mb-6">High-speed 5-minute sprint. Spend Arena Coins on Fog of War or Time Freeze disruptions to throw off your opponent.</p>
+      <button onclick="startQueue('Blitz')" class="w-full py-2.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-white font-semibold">
+        Find Blitz Match
+      </button>
+    </div>
+  </div>
+
+  <!-- Live Matchmaking Banner -->
+  <div id="queue-banner" class="hidden bg-indigo-950/60 border border-indigo-500/50 rounded-xl p-5 flex items-center justify-between">
+    <div class="flex items-center gap-3">
+      <span class="h-3 w-3 rounded-full bg-indigo-400 animate-ping"></span>
+      <span id="queue-status" class="font-semibold text-indigo-200">Connecting to matchmaking server...</span>
+    </div>
+    <button onclick="cancelQueue()" class="px-4 py-1.5 rounded bg-slate-800 hover:bg-slate-700 text-sm text-slate-200">
+      Cancel
+    </button>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+  const wsScheme = window.location.protocol === "https:" ? "wss" : "ws";
+  let socket = null;
+
+  function startQueue(mode) {
+    document.getElementById("queue-banner").classList.remove("hidden");
+    document.getElementById("queue-status").textContent = `Searching for ${mode} opponent...`;
+
+    if (socket) socket.close();
+    socket = new WebSocket(`${wsScheme}://${window.location.host}/ws/matchmaking/`);
+
+    socket.onopen = () => {
+      socket.send(JSON.stringify({ action: "join_queue", mode: mode }));
+    };
+
+    socket.onmessage = (event) => {
+      const data = JSON.parse(event.data);
+      if (data.type === "queued") {
+        document.getElementById("queue-status").textContent = data.message;
+      } else if (data.type === "match_found") {
+        document.getElementById("queue-status").textContent = "Opponent found! Entering arena...";
+        window.location.href = data.redirect_url;
+      } else if (data.type === "error") {
+        alert(data.message);
+        cancelQueue();
+      }
+    };
+  }
+
+  function cancelQueue() {
+    if (socket) {
+      socket.send(JSON.stringify({ action: "cancel_queue" }));
+      socket.close();
+    }
+    document.getElementById("queue-banner").classList.add("hidden");
+  }
+</script>
+{% endblock %}

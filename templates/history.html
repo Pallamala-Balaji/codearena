@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% block title %}Match History — CodeArena{% endblock %}
+{% block content %}
+<div class="max-w-5xl mx-auto px-6 py-10">
+  <h1 class="text-2xl font-bold text-white mb-6">Your Combat Record</h1>
+
+  <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
+    <div class="bg-slate-900 border border-slate-800 rounded-xl p-4">
+      <p class="text-xs text-slate-400">Total Wins</p>
+      <p class="text-2xl font-bold text-emerald-400 mt-1">{{ user.wins }}</p>
+    </div>
+    <div class="bg-slate-900 border border-slate-800 rounded-xl p-4">
+      <p class="text-xs text-slate-400">Total Losses / Fails</p>
+      <p class="text-2xl font-bold text-rose-400 mt-1">{{ user.losses }}</p>
+    </div>
+    <div class="bg-slate-900 border border-slate-800 rounded-xl p-4">
+      <p class="text-xs text-slate-400">Current Win Streak</p>
+      <p class="text-2xl font-bold text-amber-400 mt-1">🔥 {{ user.win_streak }}</p>
+    </div>
+    <div class="bg-slate-900 border border-slate-800 rounded-xl p-4">
+      <p class="text-xs text-slate-400">Rank & Elo</p>
+      <p class="text-2xl font-bold text-indigo-400 mt-1">{{ user.rank_tier }} ({{ user.rating }})</p>
+    </div>
+  </div>
+
+  <div class="bg-slate-900 border border-slate-800 rounded-xl overflow-x-auto">
+    <table class="w-full text-left text-sm">
+      <thead class="bg-slate-950 text-slate-400 text-xs uppercase">
+        <tr>
+          <th class="px-4 py-3">Outcome</th>
+          <th class="px-4 py-3">Problem</th>
+          <th class="px-4 py-3">Opponent</th>
+          <th class="px-4 py-3">Your Solve Time</th>
+          <th class="px-4 py-3">Opponent Time</th>
+          <th class="px-4 py-3">Elo / Coins</th>
+        </tr>
+      </thead>
+      <tbody class="divide-y divide-slate-800">
+        {% for row in history_rows %}
+        <tr class="hover:bg-slate-800/40">
+          <td class="px-4 py-3 font-bold {% if row.outcome == 'WIN' %}text-emerald-400{% elif row.outcome == 'LOSS' %}text-rose-400{% else %}text-amber-400{% endif %}">
+            {{ row.outcome }}
+          </td>
+          <td class="px-4 py-3 text-white font-medium">{{ row.battle.problem.title }} <span class="text-xs text-slate-400">({{ row.battle.mode }})</span></td>
+          <td class="px-4 py-3 text-slate-300">{{ row.opponent_name }}</td>
+          <td class="px-4 py-3 mono text-indigo-300 font-semibold">{{ row.my_time }}</td>
+          <td class="px-4 py-3 mono text-slate-400">{{ row.opp_time }}</td>
+          <td class="px-4 py-3 font-semibold {% if row.rating_delta >= 0 %}text-emerald-400{% else %}text-rose-400{% endif %}">
+            {% if row.rating_delta >= 0 %}+{% endif %}{{ row.rating_delta }} Elo / {% if row.coins_delta >= 0 %}+{% endif %}{{ row.coins_delta }}🪙
+          </td>
+        </tr>
+        {% empty %}
+        <tr>
+          <td colspan="6" class="px-4 py-8 text-center text-slate-400">No completed matches yet. Enter the Arena Lobby to play your first 1v1!</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
